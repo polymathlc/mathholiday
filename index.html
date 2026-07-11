@@ -1742,7 +1742,31 @@
   /* ---------- Constants ---------- */
   var ADMIN_EMAIL = "chungzhikai@gmail.com";
   var FIRESTORE_DOC = db.collection("apps").doc("june_math_holiday_2026");
-  var APP_VERSION = "v1.0.0";
+  var APP_VERSION = "v1.1.0";
+
+  /* ---------- Session recordings (full-day Zoom recordings) ----------
+     Hardcoded in the page so students always see them, independent of
+     the per-question content stored in Firestore. ---------- */
+  var SESSION_RECORDINGS = [
+    {
+      id: "rec_day1",
+      title: "Day 1 Recording",
+      subtitle: "Full session recording · 11 June 2026",
+      caption: "Complete Day 1 lesson — use the player controls to skip to any part of the session.",
+      videoUrl: "https://www.dropbox.com/scl/fi/njuvfmodjf9xko030ujnm/GMT20260611-015352_Recording_2560x1920.mp4?rlkey=0m4go3ifcrlxrt87f1woyhwyw&dl=0"
+    },
+    {
+      id: "rec_day2",
+      title: "Day 2 Recording",
+      subtitle: "Full session recording · 12 June 2026",
+      caption: "Complete Day 2 lesson — use the player controls to skip to any part of the session.",
+      videoUrl: "https://www.dropbox.com/scl/fi/x001wzpxygdplq04oc3vu/GMT20260612-015321_Recording_2560x1920.mp4?rlkey=xhv11ftkzraog17ppn3pnh9ke&dl=0"
+    }
+  ];
+
+  function getRecording(id) {
+    return SESSION_RECORDINGS.find(function (r) { return r.id === id; });
+  }
 
   /* ---------- Global state ---------- */
   var STATE = {
@@ -2128,9 +2152,11 @@
       STATE.loaded = true;
       document.getElementById("fullLoader").classList.add("hide");
       renderSidebar();
-      // open first question (or empty state)
+      // open first question (or the Day 1 recording, or empty state)
       if (STATE.questions.length) {
         selectQuestion(STATE.questions[0].id);
+      } else if (SESSION_RECORDINGS.length) {
+        selectQuestion(SESSION_RECORDINGS[0].id);
       } else {
         renderEmptyContent();
       }
@@ -2226,8 +2252,28 @@
     document.getElementById("sidebarCount").textContent =
       count + (count === 1 ? " question" : " questions");
 
+    // Session recordings group (hardcoded, always shown first)
+    var recHtml = "";
+    if (SESSION_RECORDINGS.length) {
+      recHtml =
+        '<div class="sidebar-title" style="padding:2px 6px 0;">Session Recordings</div>' +
+        SESSION_RECORDINGS.map(function (r, i) {
+          return (
+            '<button class="q-nav-item' + (r.id === STATE.activeId ? " active" : "") + '" ' +
+                'onclick="selectQuestion(\'' + r.id + '\')">' +
+              '<span class="q-nav-badge">D' + (i + 1) + '</span>' +
+              '<span class="q-nav-body">' +
+                '<span class="q-nav-label">' + esc(r.title) + '</span>' +
+                '<span class="q-nav-meta"><span class="q-nav-dot has-video"></span>Full session video</span>' +
+              '</span>' +
+            '</button>'
+          );
+        }).join("") +
+        '<div class="sidebar-title" style="padding:14px 6px 0;">Questions</div>';
+    }
+
     if (!count) {
-      nav.innerHTML =
+      nav.innerHTML = recHtml +
         '<div style="padding:24px 12px;text-align:center;color:var(--text-tertiary);font-size:0.85rem;line-height:1.6;">' +
         (STATE.isAdmin
           ? 'No questions yet.<br>Click <strong>Add Question</strong> below to begin.'
@@ -2236,7 +2282,7 @@
       return;
     }
 
-    nav.innerHTML = STATE.questions.map(function (q, idx) {
+    nav.innerHTML = recHtml + STATE.questions.map(function (q, idx) {
       var video = parseVideoUrl(q.videoUrl);
       var hasVideo = video.type !== "none";
       var hasAnswer = !!((q.answerKey && q.answerKey.trim()) || (q.answerImages && q.answerImages.length));
@@ -2306,6 +2352,13 @@
   }
 
   function renderContent() {
+    var rec = getRecording(STATE.activeId);
+    if (rec) {
+      document.getElementById("mobileCurrent").textContent = rec.title;
+      document.getElementById("contentArea").innerHTML = buildRecordingView(rec);
+      return;
+    }
+
     var q = getActive();
     if (!q) { renderEmptyContent(); return; }
 
@@ -2354,6 +2407,36 @@
     STATE.editMode = on;
     document.body.classList.toggle("edit-mode", on);
     renderContent();
+  }
+
+  /* ================================================================
+     SESSION RECORDING VIEW (read-only for everyone)
+     ================================================================ */
+  function buildRecordingView(rec) {
+    var idx = SESSION_RECORDINGS.indexOf(rec);
+    var video = parseVideoUrl(rec.videoUrl);
+    return (
+      '<div class="content-header animate-in">' +
+        '<span class="content-eyebrow">' +
+          '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>' +
+          'Session Recording ' + (idx + 1) + ' of ' + SESSION_RECORDINGS.length +
+        '</span>' +
+        '<h1 class="content-title">' + esc(rec.title) + '</h1>' +
+        (rec.subtitle ? '<p class="content-subtitle">' + esc(rec.subtitle) + '</p>' : '') +
+      '</div>' +
+      '<section class="section-card scale-in">' +
+        '<div class="section-card-head">' +
+          '<div class="section-card-title">' +
+            '<span class="section-icon video"><svg viewBox="0 0 24 24"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg></span>' +
+            'Video Recording' +
+          '</div>' +
+          '<span class="source-tag ' + video.source + '">' + esc(video.label) + '</span>' +
+        '</div>' +
+        renderVideoEmbed(video) +
+        (rec.caption ? '<div class="video-caption"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>' + esc(rec.caption) + '</div>' : '') +
+        '<div class="video-print-note">▶ Video recording available online — sign in to the portal to watch.</div>' +
+      '</section>'
+    );
   }
 
   /* ================================================================
@@ -3043,7 +3126,7 @@
 
   function setupDragHandlers() {
     if (!STATE.isAdmin) return;
-    var items = document.querySelectorAll(".q-nav-item");
+    var items = document.querySelectorAll(".q-nav-item[data-index]");
     items.forEach(function (item) {
       item.addEventListener("dragstart", function (e) {
         dragSrcId = item.getAttribute("data-id");
